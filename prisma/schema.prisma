@@ -9,21 +9,22 @@ datasource db {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  password  String
-  name      String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String         @id @default(cuid())
+  email      String         @unique
+  password   String
+  name       String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
 
-  tasks     Task[]
-  habits    Habit[]
-  goals     Goal[]
-  journals  JournalEntry[]
+  tasks      Task[]
+  habits     Habit[]
+  goals      Goal[]
+  journals   JournalEntry[]
+  healthLogs HealthEntry[]
 }
 
 model Task {
-  id          String    @id @default(cuid())
+  id            String    @id @default(cuid())
   title         String
   description   String?
   category      String?
@@ -31,47 +32,87 @@ model Task {
   scheduledTime String?
   completed     Boolean   @default(false)
   dueDate       DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dueDate])
+}
+
+model Habit {
+  id          String     @id @default(cuid())
+  name        String
+  description String?
+  frequency   String     @default("daily")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  logs        HabitLog[]
+
+  @@index([userId])
+}
+
+model HabitLog {
+  id        String   @id @default(cuid())
+  habitId   String
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  date      String   // Format: YYYY-MM-DD
+  completed Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([habitId, date])
+  @@index([habitId, date])
+}
+
+model Goal {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  category    String?   @default("Personal")
+  progress    Int       @default(0)
+  targetDate  DateTime?
+  completed   Boolean   @default(false)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   userId      String
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, dueDate])
-}
-
-model Habit {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
-  frequency   String   @default("daily")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model Goal {
-  id          String   @id @default(cuid())
-  title       String
-  description String?
-  targetDate  DateTime?
-  completed   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
 }
 
 model JournalEntry {
   id        String   @id @default(cuid())
   title     String?
   content   String
+  mood      String?  @default("😊")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model HealthEntry {
+  id           String   @id @default(cuid())
+  date         String   // Format: YYYY-MM-DD
+  sleepHours   Float?   @default(7.5)
+  steps        Int?     @default(0)
+  activityMin  Int?     @default(0)
+  waterGlasses Int?     @default(0)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
 }

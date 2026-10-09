@@ -1574,7 +1574,6 @@ function Dashboard({
   tasks,
   habits,
   taskCompletion,
-  completedTasks,
   navigate,
   toggleTask,
   toggleHabit,
@@ -2533,3 +2532,4 @@ function SettingsPage() {
 }
 
 export default App;
+

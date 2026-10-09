@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Task = {
-  id: number;
+  id: string | number;
   title: string;
   category: string;
   time: string;
@@ -46,7 +46,33 @@ const navItems = [
   { name: "AI Planner", icon: "✦" },
 ];
 
+const API_BASE = "http://localhost:3001/api";
+// Development-only account created by test-user.mjs. Replace with authenticated user ID later.
+const DEV_USER_ID = "cmv0oq53p0000ucqsbnp3pf11";
+
+type ApiTask = {
+  id: string;
+  title: string;
+  category: string | null;
+  priority: "High" | "Medium" | "Low";
+  scheduledTime: string | null;
+  completed: boolean;
+};
+
+function fromApiTask(task: ApiTask): Task {
+  return {
+    id: task.id,
+    title: task.title,
+    category: task.category || "Personal",
+    time: task.scheduledTime || "Anytime",
+    priority: task.priority || "Medium",
+    done: task.completed,
+  };
+}
+
 function App() {
+  const [apiError, setApiError] = useState("");
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   const [activePage, setActivePage] = useState("Dashboard");
   const [showAddTask, setShowAddTask] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
@@ -161,6 +187,26 @@ function App() {
     },
   ]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE}/tasks?userId=${encodeURIComponent(DEV_USER_ID)}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load tasks from the database.");
+        return response.json() as Promise<ApiTask[]>;
+      })
+      .then((data) => {
+        if (!cancelled) {
+          setTasks(data.map(fromApiTask));
+          setApiError("");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setApiError("Database unavailable. Start the backend with `npm run server`.");
+      })
+      .finally(() => { if (!cancelled) setTasksLoaded(true); });
+    return () => { cancelled = true; };
+  }, []);
+
   const completedTasks = tasks.filter((task) => task.done).length;
   const pendingTasks = tasks.length - completedTasks;
 
@@ -169,12 +215,24 @@ function App() {
     [completedTasks, tasks.length]
   );
 
-  const toggleTask = (id: number) => {
-    setTasks((current) =>
-      current.map((task) =>
-        task.id === id ? { ...task, done: !task.done } : task
-      )
-    );
+  const toggleTask = async (id: string | number) => {
+    const task = tasks.find((item) => item.id === id);
+    if (!task) return;
+    const nextDone = !task.done;
+    setTasks((current) => current.map((item) => item.id === id ? { ...item, done: nextDone } : item));
+    if (typeof id === "number") return; // sample fallback tasks are not stored in PostgreSQL
+    try {
+      const response = await fetch(`${API_BASE}/tasks/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: DEV_USER_ID, completed: nextDone }),
+      });
+      if (!response.ok) throw new Error("Update failed");
+      setApiError("");
+    } catch {
+      setTasks((current) => current.map((item) => item.id === id ? { ...item, done: !nextDone } : item));
+      setApiError("Could not save task status. Check that the backend is running.");
+    }
   };
 
   const toggleHabit = (id: number) => {
@@ -202,25 +260,31 @@ function App() {
     );
   };
 
-  const addTask = () => {
+  const addTask = async () => {
     if (!taskTitle.trim()) return;
-
-    setTasks((current) => [
-      ...current,
-      {
-        id: Date.now(),
-        title: taskTitle.trim(),
-        category: taskCategory,
-        time: "Anytime",
-        priority: taskPriority,
-        done: false,
-      },
-    ]);
-
-    setTaskTitle("");
-    setTaskCategory("Personal");
-    setTaskPriority("Medium");
-    setShowAddTask(false);
+    try {
+      const response = await fetch(`${API_BASE}/tasks`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: DEV_USER_ID,
+          title: taskTitle.trim(),
+          category: taskCategory,
+          priority: taskPriority,
+          scheduledTime: "Anytime",
+        }),
+      });
+      if (!response.ok) throw new Error("Create failed");
+      const created = await response.json() as ApiTask;
+      setTasks((current) => [...current, fromApiTask(created)]);
+      setApiError("");
+      setTaskTitle("");
+      setTaskCategory("Personal");
+      setTaskPriority("Medium");
+      setShowAddTask(false);
+    } catch {
+      setApiError("Could not save the task. Make sure the backend and database are running.");
+    }
   };
 
   const addJournalEntry = () => {
@@ -1276,6 +1340,8 @@ function App() {
       />
 
       <main className="main">
+        {apiError && <div role="status" style={{ margin: "12px 24px", padding: "10px 14px", borderRadius: 10, background: "#fff0f0", color: "#9d2525", fontSize: 13 }}>{apiError}</div>}
+        {!tasksLoaded && <div role="status" style={{ margin: "12px 24px", color: "#666", fontSize: 13 }}>Connecting to your saved tasks…</div>}
         <div className="mobile-top">
           <div className="mobile-brand">
             <div className="mobile-brand-mark">✦</div>
@@ -1583,7 +1649,7 @@ function Dashboard({
   taskCompletion: number;
   completedTasks: number;
   navigate: (page: string) => void;
-  toggleTask: (id: number) => void;
+  toggleTask: (id: string | number) => void;
   toggleHabit: (id: number) => void;
 }) {
   return (
@@ -1735,7 +1801,7 @@ function TaskRow({
   toggleTask,
 }: {
   task: Task;
-  toggleTask: (id: number) => void;
+  toggleTask: (id: string | number) => void;
 }) {
   return (
     <div className={`task ${task.done ? "done-text" : ""}`}>
@@ -1800,7 +1866,7 @@ function TasksPage({
   completedTasks: number;
   pendingTasks: number;
   taskCompletion: number;
-  toggleTask: (id: number) => void;
+  toggleTask: (id: string | number) => void;
   openAdd: () => void;
 }) {
   return (
